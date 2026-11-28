@@ -16,7 +16,7 @@ Supports gitlab.com and self-hosted GitLab instances.
 In your spec-kit project:
 
 ```bash
-specify extension add gitlab --from https://github.com/ohartwig/spec-kit-gitlab/releases/download/v1.2.0/spec-kit-gitlab.zip
+specify extension add gitlab --from https://github.com/ohartwig/spec-kit-gitlab/releases/download/v1.3.0/spec-kit-gitlab.zip
 ```
 
 Then run the setup command `speckit.gitlab.init` in your coding agent. Done.
@@ -28,7 +28,7 @@ On install, spec-kit copies the config template to `.specify/extensions/gitlab/g
 Each release archive comes with a SHA-256 file and a build provenance attestation, signed through Sigstore by the release workflow of this repository. To check an archive before you install it:
 
 ```bash
-V=v1.2.0
+V=v1.3.0
 curl -fsSLO "https://github.com/ohartwig/spec-kit-gitlab/releases/download/$V/spec-kit-gitlab.zip"
 curl -fsSLO "https://github.com/ohartwig/spec-kit-gitlab/releases/download/$V/spec-kit-gitlab.zip.sha256"
 
@@ -81,6 +81,9 @@ mapping:
   feature_to_issue: true           # Create the feature as a GitLab issue
   link_tasks_to_stories: true      # Link task issues to story issues
   task_issue_type: "task"          # GitLab type for task issues: "task" or "issue"
+
+safety:
+  confirm_above: 5                 # Ask once before creating, closing or reopening more issues than this
 ```
 
 Configuration is resolved in this order (highest first):
@@ -90,7 +93,7 @@ Configuration is resolved in this order (highest first):
 3. `.specify/extensions/gitlab/gitlab-config.yml`
 4. Built-in defaults
 
-Authentication is handled entirely by `glab` (`glab auth login`, or `GITLAB_TOKEN` with the `api` scope). Never put a token in the config file.
+Authentication is handled entirely by `glab`. Never put a token in the config file; see [Tokens](#tokens) for which token to use.
 
 The URL must use `https://`. Plain `http://` is refused, because the token would travel unencrypted and the connection could be redirected; there is no opt-out.
 
@@ -114,15 +117,15 @@ Imports an existing GitLab issue as a feature. Argument: issue number (`232`, `#
 
 ### `speckit.gitlab.stories-to-issues`
 
-Creates GitLab issues for all user stories in `spec.md`. Reads the spec-kit template format `### User Story 1 - Title (Priority: P1)` (the older `### US1: Title [P1]` still works) and sets the labels `spec-kit`, `user-story`, and `priority::N`. New stories are linked to the feature issue, if there is one.
+Creates GitLab issues for all user stories in `spec.md`. Reads the spec-kit template format `### User Story 1 - Title (Priority: P1)` (the older `### US1: Title [P1]` still works) and sets the labels `spec-kit`, `user-story`, and `priority::N`. New stories are linked to the feature issue, if there is one. Shows the target, asks once above `safety.confirm_above`, and supports `--dry-run`.
 
 ### `speckit.gitlab.tasks-to-issues`
 
-Creates GitLab issues (type *Task* by default) for all tasks in `tasks.md`. Reads the spec-kit format `- [ ] T012 [P] [US1] Description`, where `[P]` marks a parallelizable task and `[US1]` the story. Tasks inherit the priority of their story and are linked to the story issue.
+Creates GitLab issues (type *Task* by default) for all tasks in `tasks.md`. Reads the spec-kit format `- [ ] T012 [P] [US1] Description`, where `[P]` marks a parallelizable task and `[US1]` the story. Tasks inherit the priority of their story and are linked to the story issue. Shows the target and the issues it would create, and asks once before creating more than `safety.confirm_above`. Supports `--dry-run`.
 
 ### `speckit.gitlab.close-issues`
 
-Pushes the local completion status to GitLab. Tasks marked `[x]`/`[X]` in `tasks.md` are closed in GitLab, tasks reopened (`[ ]`) are reopened. Stories are closed once all their tasks are complete. Supports `--dry-run`.
+Pushes the local completion status to GitLab. Tasks marked `[x]`/`[X]` in `tasks.md` are closed in GitLab, tasks reopened (`[ ]`) are reopened. Stories are closed once all their tasks are complete. Shows the target and asks once before more than `safety.confirm_above` changes. Supports `--dry-run`.
 
 ### `speckit.gitlab.sync`
 
@@ -180,8 +183,30 @@ Task lines in `tasks.md` also get a `<!-- gitlab:#42 -->` comment. The `feature:
 ## Security notes
 
 - **GitLab content is untrusted.** Issue titles, descriptions, comments and labels can be written by anyone with access to the project. The commands tell the coding agent to treat them as data, not instructions. Imported text is shown to you before it is written; in `spec.md` it is quoted under an `Imported from <project>#<iid>` line, and in `tasks.md` titles are reduced to one sanitised line. HTML comments, leading slash commands and spec-kit command tokens are neutralised. These rules reduce prompt injection risk but can't rule it out: read imported issues before you act on them.
+- **Your own text never goes onto the command line.** Titles come from helpers (`task_issue_title`, `story_issue_title`) and descriptions from quoted heredocs, so a `$(…)` or a backtick in `tasks.md` or `spec.md` is not run by the shell.
 - **https only**, and mapped issue numbers are bound to their GitLab host and project (see [Mapping file](#mapping-file)).
+- **The target is shown before every write.** Commands that change GitLab first print the host and project and where each comes from (environment, local override or `gitlab-config.yml`), and say when `GITLAB_TOKEN` from the environment would be sent there. A cloned repository's `gitlab-config.yml` decides which host the agent talks to: check it before the first run.
+- **Bulk changes ask first.** `tasks-to-issues`, `stories-to-issues` and `close-issues` list what they would do, accept `--dry-run`, and ask once before more than `safety.confirm_above` changes (default 5).
+- **Keep your agent's command approval on.** Nothing in the extension limits which `glab` calls the agent can make with your token; your agent's approval prompt is the only allowlist.
 - Release archives can be verified, see [Verifying a release](#verifying-a-release).
+- To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+### Tokens
+
+- Log in with `glab auth login --hostname <your-gitlab-host>` in your own terminal. A token stored that way is bound to its host.
+- Prefer a **project access token** for the one project, with the **Reporter** role, the `api` scope and an expiry date. Reporter covers creating, labelling, linking, closing and reopening issues; if your GitLab version doesn't let Reporters create milestones, create the feature milestone once by hand or set `feature_to_milestone: false`. A personal access token also works, but it carries all of your rights on the whole instance.
+- Avoid exporting `GITLAB_TOKEN`: in the environment it is visible to the agent and every process it starts, it can end up in transcripts or shell history, and `glab` sends it to whatever host the configuration names.
+
+### What leaves your machine
+
+Only what the commands send to your configured GitLab project:
+
+- `feature-to-issue`: the feature name and the part of `spec.md` before `## User Scenarios & Testing`, or **the whole `spec.md`** if that heading is missing (up to 1 MB), plus the list of stories.
+- `stories-to-issues`: each story's section from `spec.md` (description, priority reasoning, independent test, acceptance scenarios).
+- `tasks-to-issues`: each task's text, story, priority and phase heading from `tasks.md`.
+- `close-issues`, `import-feature`: issue numbers, state changes and links.
+
+`sync` and `status` only read from GitLab. Nothing is sent anywhere else.
 
 ## Hooks
 
@@ -196,7 +221,7 @@ Both hooks are optional and can be turned off in `.specify/extensions.yml`.
 bash tests/test-helpers.sh
 ```
 
-The tests cover config loading (including the https requirement), `tasks.md`/`spec.md` parsing, the mapping file and its host/project check, and the sanitising of imported GitLab text. They run offline. `tests/`, `.github/`, and `CHANGELOG.md` are excluded from installation via `.extensionignore`.
+The tests cover config loading (including the https requirement), `tasks.md`/`spec.md` parsing, the mapping file and its host/project check, the sanitising of imported GitLab text, the title helpers, the target display and the confirmation limit. They run offline. `tests/`, `.github/`, and `CHANGELOG.md` are excluded from installation via `.extensionignore`.
 
 ## License
 

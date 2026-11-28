@@ -78,8 +78,12 @@ glab auth status --hostname <gitlab-host>
 If not authenticated, tell the user:
 
 > `glab` is not authenticated for `<gitlab-host>`.
-> Run `glab auth login --hostname <gitlab-host>` in your terminal,
-> or export a token: `export GITLAB_TOKEN="glpat-..."` (scope: `api`).
+> Run `glab auth login --hostname <gitlab-host>` in your own terminal, not through me.
+> The safest token is a **project access token** for this project only, with the **Reporter** role, the `api` scope and an expiry date. A personal access token works too, but it carries all of your rights on the whole instance.
+
+Don't suggest exporting `GITLAB_TOKEN`: in the environment the token is visible to every process you start and is sent to whatever host the configuration names. Never ask the user to paste a token into the chat, and never write one into a file.
+
+If `GITLAB_TOKEN` is already set in the environment, say so and recommend `glab auth login` instead, because a token stored that way is bound to its host.
 
 Ask whether to continue anyway (the config can be written without auth).
 
@@ -121,6 +125,9 @@ mapping:
   feature_to_issue: <true/false>
   link_tasks_to_stories: <true/false>
   task_issue_type: "<task/issue>"
+
+safety:
+  confirm_above: 5
 ```
 
 ### Step 9: Test the connection

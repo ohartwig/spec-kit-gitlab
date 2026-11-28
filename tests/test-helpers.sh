@@ -280,6 +280,88 @@ format_imported_task_line T101 open 'US1]; x' 1 x 2>/dev/null
 assert_eq "1" "$?" "imported task line rejects a bad story ID"
 assert_eq "- [ ] T102 (untitled GitLab issue) <!-- gitlab:#5 -->" "$(format_imported_task_line T102 open "" 5 $' \n\t/ ')" "empty title gets a placeholder"
 
+# --- titles without the command line -----------------------------------------
+cat > "$TMP/titles-tasks.md" << 'MD'
+# Tasks
+
+## Phase 1: Setup
+- [ ] T001 Create $(touch PWNED) `id` "quoted"
+
+### Notes
+
+## Phase 3: User Story 1 - Log in
+- [x] T012 [P] [US1] Create User model <!-- gitlab:#42 -->
+MD
+cat > "$TMP/titles-spec.md" << 'MD'
+### User Story 1 - Log in with "SSO" $(whoami) (Priority: P1)
+MD
+(
+  cd "$TMP" || exit 1
+  assert_eq 'T001: Create $(touch PWNED) `id` "quoted"' "$(task_issue_title titles-tasks.md T001)" "task_issue_title keeps shell syntax as text"
+  assert_eq "no" "$([[ -e PWNED ]] && echo yes || echo no)" "task_issue_title runs nothing"
+  assert_eq "T012: Create User model" "$(task_issue_title titles-tasks.md T012)" "task_issue_title strips markers and issue comment"
+  assert_eq "Create User model" "$(task_text titles-tasks.md T012)" "task_text"
+  assert_eq "Phase 3: User Story 1 - Log in" "$(task_phase titles-tasks.md T012)" "task_phase skips ### headings"
+  assert_eq "Phase 1: Setup" "$(task_phase titles-tasks.md T001)" "task_phase of the first phase"
+  assert_eq 'US1: Log in with "SSO" $(whoami)' "$(story_issue_title titles-spec.md US1)" "story_issue_title"
+  task_text titles-tasks.md T999 2>/dev/null
+  assert_eq "1" "$?" "task_text fails for an unknown task"
+  task_text titles-tasks.md 'T001;x' 2>/dev/null
+  assert_eq "1" "$?" "task_text rejects a malformed ID"
+  story_title titles-spec.md 'US1 x' 2>/dev/null
+  assert_eq "1" "$?" "story_title rejects a malformed ID"
+)
+
+# --- target display and confirmation limit ---------------------------------------
+mkdir -p "$TMP/tgt"
+cat > "$TMP/tgt/gitlab-config.yml" << 'YAML'
+gitlab:
+  url: "https://gitlab.example.com"
+  project: "group/project"
+YAML
+(
+  unset GITLAB_URL GITLAB_PROJECT GITLAB_TOKEN _GITLAB_LOADED_URL _GITLAB_LOADED_PROJECT
+  load_gitlab_config "$TMP/tgt/gitlab-config.yml"
+  OUT="$(print_gitlab_target)"
+  assert_eq "GitLab target: https://gitlab.example.com, project group/project" "$(printf '%s\n' "$OUT" | head -1)" "print_gitlab_target names host and project"
+  assert_eq "  URL from:     $TMP/tgt/gitlab-config.yml" "$(printf '%s\n' "$OUT" | sed -n 2p)" "URL source is the committed file"
+  assert_eq "0" "$(printf '%s\n' "$OUT" | grep -c 'Note:\|Token:')" "no override note and no token warning"
+  load_gitlab_config "$TMP/tgt/gitlab-config.yml"
+  assert_eq "$TMP/tgt/gitlab-config.yml" "$GITLAB_URL_SOURCE" "a second load keeps the file as source"
+  assert_eq "5" "$GITLAB_CONFIRM_ABOVE" "confirm_above defaults to 5"
+  needs_confirmation 5; assert_eq "1" "$?" "5 changes need no confirmation"
+  needs_confirmation 6; assert_eq "0" "$?" "6 changes need confirmation"
+)
+(
+  unset GITLAB_URL _GITLAB_LOADED_URL _GITLAB_LOADED_PROJECT
+  export GITLAB_PROJECT="other/project" GITLAB_TOKEN="dummy"
+  load_gitlab_config "$TMP/tgt/gitlab-config.yml"
+  OUT="$(print_gitlab_target)"
+  assert_eq "  project from: environment (GITLAB_PROJECT)" "$(printf '%s\n' "$OUT" | sed -n 3p)" "project source is the environment"
+  assert_eq "1" "$(printf '%s\n' "$OUT" | grep -c 'Note: this overrides')" "override is pointed out"
+  assert_eq "1" "$(printf '%s\n' "$OUT" | grep -c 'GITLAB_TOKEN from the environment')" "token in the environment is pointed out"
+  assert_eq "0" "$(printf '%s\n' "$OUT" | grep -c dummy)" "the token itself is never printed"
+)
+cat > "$TMP/tgt/gitlab-config.local.yml" << 'YAML'
+gitlab:
+  project: "local/project"
+safety:
+  confirm_above: 0
+YAML
+(
+  unset GITLAB_URL GITLAB_PROJECT GITLAB_TOKEN _GITLAB_LOADED_URL _GITLAB_LOADED_PROJECT
+  load_gitlab_config "$TMP/tgt/gitlab-config.yml"
+  assert_eq "$TMP/tgt/gitlab-config.local.yml" "$GITLAB_PROJECT_SOURCE" "project source is the local override"
+  needs_confirmation 1; assert_eq "0" "$?" "confirm_above 0 asks before any change"
+)
+printf 'safety:\n  confirm_above: lots\n' > "$TMP/tgt/gitlab-config.local.yml"
+(
+  unset GITLAB_URL GITLAB_PROJECT _GITLAB_LOADED_URL _GITLAB_LOADED_PROJECT
+  load_gitlab_config "$TMP/tgt/gitlab-config.yml" 2>/dev/null
+  assert_eq "1" "$?" "non-numeric confirm_above is refused"
+)
+rm -f "$TMP/tgt/gitlab-config.local.yml"
+
 # --- misc -------------------------------------------------------------------
 OUT=$'Creating issue in group/project\n#42 T001: Something (now)\n https://gitlab.example.com/group/project/-/issues/42\n'
 assert_eq "https://gitlab.example.com/group/project/-/issues/42" "$(extract_issue_url "$OUT")" "extract_issue_url"

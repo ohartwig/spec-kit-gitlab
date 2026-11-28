@@ -52,6 +52,20 @@ _config_value() {
   return 0
 }
 
+_config_source() {
+  # _config_source <key>
+  # Prints the file that supplies <key>, in the same order as _config_value.
+  local key="$1"
+  local file
+  for file in "${GITLAB_CONFIG_LOCAL_FILES[@]}" "$GITLAB_CONFIG_FILE"; do
+    if [[ -n "$(_yaml_value "$file" "$key")" ]]; then
+      printf '%s' "$file"
+      return 0
+    fi
+  done
+  return 0
+}
+
 _is_placeholder() {
   # Empty or an unresolved "${...}" placeholder
   [[ -z "$1" || "$1" =~ ^\$\{.*\}$ ]]
@@ -95,6 +109,19 @@ load_gitlab_config() {
   _is_placeholder "$url" && url=""
   _is_placeholder "$project" && project=""
 
+  # Where the target comes from, for print_gitlab_target. A value this
+  # function exported on an earlier call keeps the source it had then.
+  if [[ -n "${GITLAB_URL:-}" && "${GITLAB_URL:-}" != "${_GITLAB_LOADED_URL:-}" ]]; then
+    GITLAB_URL_SOURCE="environment (GITLAB_URL)"
+  elif [[ -z "${GITLAB_URL:-}" ]]; then
+    GITLAB_URL_SOURCE="$(_config_source url)"
+  fi
+  if [[ -n "${GITLAB_PROJECT:-}" && "${GITLAB_PROJECT:-}" != "${_GITLAB_LOADED_PROJECT:-}" ]]; then
+    GITLAB_PROJECT_SOURCE="environment (GITLAB_PROJECT)"
+  elif [[ -z "${GITLAB_PROJECT:-}" ]]; then
+    GITLAB_PROJECT_SOURCE="$(_config_source project)"
+  fi
+
   GITLAB_URL="${GITLAB_URL:-$url}"
   GITLAB_URL="${GITLAB_URL%/}"
   GITLAB_PROJECT="${GITLAB_PROJECT:-$project}"
@@ -110,6 +137,7 @@ load_gitlab_config() {
   GITLAB_FEATURE_TO_MILESTONE="$(_config_value feature_to_milestone)"
   GITLAB_FEATURE_TO_ISSUE="$(_config_value feature_to_issue)"
   GITLAB_TASK_ISSUE_TYPE="$(_config_value task_issue_type)"
+  GITLAB_CONFIRM_ABOVE="$(_config_value confirm_above)"
 
   # Defaults
   GITLAB_STORY_LABEL="${GITLAB_STORY_LABEL:-user-story}"
@@ -121,6 +149,7 @@ load_gitlab_config() {
   GITLAB_FEATURE_TO_MILESTONE="${GITLAB_FEATURE_TO_MILESTONE:-true}"
   GITLAB_FEATURE_TO_ISSUE="${GITLAB_FEATURE_TO_ISSUE:-true}"
   GITLAB_TASK_ISSUE_TYPE="${GITLAB_TASK_ISSUE_TYPE:-task}"
+  GITLAB_CONFIRM_ABOVE="${GITLAB_CONFIRM_ABOVE:-5}"
 
   # Validation
   if [[ -z "$GITLAB_URL" ]]; then
@@ -133,12 +162,48 @@ load_gitlab_config() {
     return 1
   fi
   validate_gitlab_project "$GITLAB_PROJECT" || return 1
+  if [[ ! "$GITLAB_CONFIRM_ABOVE" =~ ^[0-9]+$ ]]; then
+    echo "ERROR: safety.confirm_above must be a whole number (got: $GITLAB_CONFIRM_ABOVE)" >&2
+    return 1
+  fi
 
   GITLAB_HOSTNAME="$(gitlab_hostname)"
   GITLAB_PROJECT_ENC="$(urlencode "$GITLAB_PROJECT")"
   GITLAB_PROJECT_ID=""
 
+  _GITLAB_LOADED_URL="$GITLAB_URL"
+  _GITLAB_LOADED_PROJECT="$GITLAB_PROJECT"
+
   export GITLAB_URL GITLAB_PROJECT GITLAB_HOSTNAME GITLAB_PROJECT_ENC
+}
+
+print_gitlab_target() {
+  # print_gitlab_target
+  # Prints the GitLab host and project the next writes go to, and where each
+  # value comes from. Commands run it before their first write, so a value
+  # from the environment or a local override can't change the target
+  # unnoticed.
+  local url_src="${GITLAB_URL_SOURCE:-unknown}"
+  local project_src="${GITLAB_PROJECT_SOURCE:-unknown}"
+  echo "GitLab target: $GITLAB_URL, project $GITLAB_PROJECT"
+  echo "  URL from:     $url_src"
+  echo "  project from: $project_src"
+  local committed="$GITLAB_CONFIG_FILE"
+  if [[ "$url_src" != "$committed" || "$project_src" != "$committed" ]]; then
+    echo "  Note: this overrides $committed."
+  fi
+  if [[ -n "${GITLAB_TOKEN:-}" ]]; then
+    echo "  Token: GITLAB_TOKEN from the environment is sent to this host."
+  fi
+}
+
+needs_confirmation() {
+  # needs_confirmation <count>
+  # Exit 0 if <count> changes are more than safety.confirm_above (default 5),
+  # so the command must ask once before it makes them.
+  local count="$1"
+  [[ "$count" =~ ^[0-9]+$ ]] || return 0
+  (( count > ${GITLAB_CONFIRM_ABOVE:-5} ))
 }
 
 validate_gitlab_url() {
@@ -900,6 +965,61 @@ parse_stories() {
 
     printf '%s\t%s\t%s\n' "$id" "$priority" "$title"
   done < "$spec_file"
+}
+
+_valid_task_id() { [[ "$1" =~ ^T[0-9]{3,}$ ]]; }
+_valid_story_id() { [[ "$1" =~ ^US[0-9]+$ ]]; }
+
+task_text() {
+  # task_text <tasks.md> <task-id>
+  # Prints the description of one task, without checkbox, ID, markers and
+  # issue comment. Exit 1 if the ID is malformed or not found.
+  local tasks_file="$1" id="$2"
+  _valid_task_id "$id" || { echo "ERROR: not a task ID: $id" >&2; return 1; }
+  local line
+  line="$(parse_tasks "$tasks_file" | awk -F'\t' -v id="$id" '$1 == id { print; exit }')"
+  [[ -n "$line" ]] || { echo "ERROR: task $id not found in $tasks_file" >&2; return 1; }
+  printf '%s' "${line##*$'\t'}"
+}
+
+task_issue_title() {
+  # task_issue_title <tasks.md> <task-id>   →  "T012: <description>"
+  # Build issue titles with this instead of typing them: text from tasks.md
+  # never has to appear on a command line.
+  local text
+  text="$(task_text "$1" "$2")" || return 1
+  printf '%s: %s' "$2" "$text"
+}
+
+task_phase() {
+  # task_phase <tasks.md> <task-id>
+  # Prints the last "## " heading above the task (e.g. "Phase 3: User Story 1"),
+  # or nothing if there is none.
+  local tasks_file="$1" id="$2"
+  _valid_task_id "$id" || { echo "ERROR: not a task ID: $id" >&2; return 1; }
+  [[ -f "$tasks_file" ]] || return 1
+  awk -v id="$id" '
+    /^##[[:space:]]/ && !/^###/ { sub(/^##[[:space:]]+/, ""); phase = $0; next }
+    $0 ~ "^[[:space:]]*[-*][[:space:]]+\\[[ xX]\\][[:space:]]+" id "([[:space:]]|$)" { printf "%s", phase; exit }
+  ' "$tasks_file"
+}
+
+story_title() {
+  # story_title <spec.md> <story-id>
+  # Prints the title of one user story, without priority.
+  local spec_file="$1" id="$2"
+  _valid_story_id "$id" || { echo "ERROR: not a story ID: $id" >&2; return 1; }
+  local line
+  line="$(parse_stories "$spec_file" | awk -F'\t' -v id="$id" '$1 == id { print; exit }')"
+  [[ -n "$line" ]] || { echo "ERROR: story $id not found in $spec_file" >&2; return 1; }
+  printf '%s' "${line##*$'\t'}"
+}
+
+story_issue_title() {
+  # story_issue_title <spec.md> <story-id>   →  "US1: <title>"
+  local text
+  text="$(story_title "$1" "$2")" || return 1
+  printf '%s: %s' "$2" "$text"
 }
 
 set_task_checkbox() {

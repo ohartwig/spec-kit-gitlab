@@ -19,7 +19,7 @@ You **MUST** consider the user input before proceeding (if not empty). `--no-upd
 
 ## Prerequisites
 
-- `glab` CLI is installed and authenticated (`glab auth login` or `GITLAB_TOKEN`), `jq` is installed
+- `glab` CLI is installed and authenticated for the GitLab host (`glab auth login --hostname <host>`; see the README's token advice), `jq` is installed
 - The GitLab configuration exists (`__SPECKIT_COMMAND_GITLAB_INIT__`)
 - The feature directory contains `tasks.md` and `.gitlab-mapping.yml`
 
