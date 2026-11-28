@@ -173,4 +173,4 @@ The tests cover config loading, `tasks.md`/`spec.md` parsing, and the mapping fi
 
 ## License
 
-MIT — Moselwal Digitalagentur GmbH
+MIT — Moselwal Digitalagentur GmbH and Kai Ole Hartwig. See [LICENSE](LICENSE).

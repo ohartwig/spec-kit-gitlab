@@ -5,6 +5,13 @@ All notable changes to this extension are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-11-28
+
+### Fixed
+
+- The author in `extension.yml` read "Kaio Lehartwig"; it is "Kai Ole Hartwig".
+- `LICENSE` and the README name Kai Ole Hartwig as copyright holder next to the original line.
+
 ## [1.1.0] - 2026-11-05
 
 Brings the extension up to date with spec-kit 1.3 and the current glab CLI.
