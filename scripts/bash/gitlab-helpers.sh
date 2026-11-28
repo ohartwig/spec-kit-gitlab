@@ -721,6 +721,31 @@ sanitize_imported_title() {
   printf '%s' "$text"
 }
 
+format_imported_task_line() {
+  # format_imported_task_line <task-id> <open|done> <story|""> <issue-iid> <title>
+  # Prints one tasks.md line for an issue imported by sync, e.g.
+  #   - [ ] T099 [US3] Sanitised title <!-- gitlab:#99 -->
+  # The title is passed through sanitize_imported_title; IDs are validated.
+  local id="$1" status="$2" story="$3" iid="$4" title="$5"
+  local re_id='^T[0-9]{3,}$' re_story='^US[0-9]+$'
+  if [[ ! "$id" =~ $re_id ]]; then
+    echo "ERROR: Not a task ID: $id" >&2; return 1
+  fi
+  if [[ -n "$story" && ! "$story" =~ $re_story ]]; then
+    echo "ERROR: Not a story ID: $story" >&2; return 1
+  fi
+  if [[ ! "$iid" =~ ^[0-9]+$ ]]; then
+    echo "ERROR: Not an issue number: $iid" >&2; return 1
+  fi
+  local mark=" "
+  [[ "$status" == "done" || "$status" == "closed" ]] && mark="x"
+  title="$(sanitize_imported_title "$title")"
+  # A leading "[...]" would be read as a [P]/[US1] marker by parse_tasks
+  [[ "$title" == \[* ]] && title="\\$title"
+  [[ -z "$title" ]] && title="(untitled GitLab issue)"
+  printf -- '- [%s] %s %s%s <!-- gitlab:#%s -->\n' "$mark" "$id" "${story:+[$story] }" "$title" "$iid"
+}
+
 # ============================================================================
 # Extract the issue URL / number from glab output
 # ============================================================================
