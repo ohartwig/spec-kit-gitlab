@@ -5,6 +5,12 @@ All notable changes to this extension are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.1] - 2026-11-28
+
+### Security
+
+- Releases are immutable from this version on: once published, a release's assets can't be replaced or deleted, and its tag can't be moved. Earlier releases stay as they were; use 1.3.1 or later.
+
 ## [1.3.0] - 2026-11-28
 
 ### Security

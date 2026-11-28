@@ -16,7 +16,7 @@ Supports gitlab.com and self-hosted GitLab instances.
 In your spec-kit project:
 
 ```bash
-specify extension add gitlab --from https://github.com/ohartwig/spec-kit-gitlab/releases/download/v1.3.0/spec-kit-gitlab.zip
+specify extension add gitlab --from https://github.com/ohartwig/spec-kit-gitlab/releases/download/v1.3.1/spec-kit-gitlab.zip
 ```
 
 Then run the setup command `speckit.gitlab.init` in your coding agent. Done.
@@ -28,7 +28,7 @@ On install, spec-kit copies the config template to `.specify/extensions/gitlab/g
 Each release archive comes with a SHA-256 file and a build provenance attestation, signed through Sigstore by the release workflow of this repository. To check an archive before you install it:
 
 ```bash
-V=v1.3.0
+V=v1.3.1
 curl -fsSLO "https://github.com/ohartwig/spec-kit-gitlab/releases/download/$V/spec-kit-gitlab.zip"
 curl -fsSLO "https://github.com/ohartwig/spec-kit-gitlab/releases/download/$V/spec-kit-gitlab.zip.sha256"
 
@@ -36,7 +36,7 @@ sha256sum -c spec-kit-gitlab.zip.sha256            # macOS: shasum -a 256 -c spe
 gh attestation verify spec-kit-gitlab.zip --repo ohartwig/spec-kit-gitlab
 ```
 
-The hash check shows that the download is intact; the attestation shows that the archive was built from this repository by its release workflow, at the commit of the tag. Published tags are never moved or reused: a fix always gets a new version.
+The hash check shows that the download is intact; the attestation shows that the archive was built from this repository by its release workflow, at the commit of the tag. Published tags are never moved or reused: a fix always gets a new version. From v1.3.1 on, releases are immutable: their archive and hash file can no longer be replaced or deleted.
 
 If `glab` and `jq` aren't installed yet:
 
