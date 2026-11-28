@@ -74,7 +74,11 @@ YAML
   else
     assert_eq "1" "1" "placeholder config without env fails"
   fi
-  GITLAB_URL="https://env.example.com" GITLAB_PROJECT="env/proj" load_gitlab_config "$TMP/cfg/placeholder-config.yml"
+  # Exported, as a user's shell would have them. A one-shot prefix
+  # (VAR=x load_gitlab_config) is undone by bash when the function returns
+  # after assigning the same variable, so the assertion would read nothing.
+  export GITLAB_URL="https://env.example.com" GITLAB_PROJECT="env/proj"
+  load_gitlab_config "$TMP/cfg/placeholder-config.yml"
   assert_eq "env/proj" "$GITLAB_PROJECT" "environment variables override placeholders"
 )
 
