@@ -16,7 +16,7 @@ Supports gitlab.com and self-hosted GitLab instances.
 In your spec-kit project:
 
 ```bash
-specify extension add gitlab --from https://github.com/ohartwig/spec-kit-gitlab/releases/download/v1.1.0/spec-kit-gitlab.zip
+specify extension add gitlab --from https://github.com/ohartwig/spec-kit-gitlab/releases/download/v1.1.1/spec-kit-gitlab.zip
 ```
 
 Then run the setup command `speckit.gitlab.init` in your coding agent. Done.
