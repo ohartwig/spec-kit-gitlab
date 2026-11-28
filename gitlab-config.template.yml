@@ -4,7 +4,9 @@
 #
 # Never put a token in this file. Authenticate glab instead:
 #   glab auth login --hostname gitlab.example.com
-# or export GITLAB_TOKEN in your shell.
+# preferably with a project access token (Reporter role, api scope, expiry).
+# A token stored by glab is bound to its host; GITLAB_TOKEN in the
+# environment is sent to whatever host this file names.
 
 gitlab:
   # URL of your GitLab instance (e.g. https://gitlab.example.com), no trailing slash
@@ -28,6 +30,11 @@ mapping:
   feature_to_issue: true        # Create the feature as a GitLab issue
   link_tasks_to_stories: true   # Link task issues to story issues
   task_issue_type: "task"       # GitLab type for task issues: "task" or "issue"
+
+safety:
+  # Commands that would create, close or reopen more issues than this ask
+  # once before they start. 0 asks before every change.
+  confirm_above: 5
 
 # Local overrides (not committed, kept on extension reinstall):
 #   .specify/extensions/gitlab/gitlab-config.local.yml

@@ -19,7 +19,7 @@ The argument is the **issue number** of the GitLab issue to import (e.g. `232`, 
 
 ## Prerequisites
 
-- `glab` CLI is installed and authenticated (`glab auth login` or `GITLAB_TOKEN`), `jq` is installed
+- `glab` CLI is installed and authenticated for the GitLab host (`glab auth login --hostname <host>`; see the README's token advice), `jq` is installed
 - The GitLab configuration exists (`__SPECKIT_COMMAND_GITLAB_INIT__`)
 
 Run all commands from the project root. Shell state may not persist between your tool calls, so `source` the helpers in the same invocation as the functions you call.
@@ -139,6 +139,8 @@ If `spec.md` already has content, don't change it.
 ### Step 8: Link existing stories
 
 For each entry from `list_mapping_ids "$MAPPING_PATH" stories`, link the story issue to the feature issue:
+
+Before the first link, show where it goes (`print_gitlab_target`). If `needs_confirmation <count>` exits 0 for the number of stories to link, ask once and link only if the user confirms.
 
 ```bash
 glab_add_relation "$(extract_mapping_issue_number "$VALUE")" "$ISSUE_NUMBER"

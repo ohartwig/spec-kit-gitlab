@@ -5,6 +5,20 @@ All notable changes to this extension are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-11-28
+
+### Security
+
+- Titles and descriptions no longer appear as literals on the command line. The new helpers `task_issue_title`, `story_issue_title`, `task_text` and `task_phase` read them from `tasks.md` and `spec.md`, and the commands build descriptions from quoted heredocs, so a `$(…)` or backtick in your own text is not run by the shell.
+- Every command that writes to GitLab first runs `print_gitlab_target`, which shows the host and project and where each value comes from (environment, local override or `gitlab-config.yml`), and warns when `GITLAB_TOKEN` from the environment would be sent there.
+- `tasks-to-issues` and `stories-to-issues` show the issues they would create and accept `--dry-run`. They, `close-issues`, `feature-to-issue` and `import-feature` ask once before more changes than `safety.confirm_above` (new setting, default 5). `close-issues` now plans all changes before it applies any, and warns when most tasks would be reopened.
+- `init` no longer suggests exporting `GITLAB_TOKEN`. It recommends `glab auth login` with a project access token at the Reporter role with an expiry date.
+- New `SECURITY.md` with the reporting channel; private vulnerability reporting is enabled on GitHub. The README has token advice, says what leaves the machine, and asks users to keep their agent's command approval on.
+
+### Added
+
+- Setting `safety.confirm_above` (default 5; 0 asks before any change).
+
 ## [1.2.0] - 2026-11-28
 
 ### Security

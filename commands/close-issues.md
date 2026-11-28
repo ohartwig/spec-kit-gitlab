@@ -19,7 +19,7 @@ You **MUST** consider the user input before proceeding (if not empty). `--dry-ru
 
 ## Prerequisites
 
-- `glab` CLI is installed and authenticated (`glab auth login` or `GITLAB_TOKEN`), `jq` is installed
+- `glab` CLI is installed and authenticated for the GitLab host (`glab auth login --hostname <host>`; see the README's token advice), `jq` is installed
 - The GitLab configuration exists (`__SPECKIT_COMMAND_GITLAB_INIT__`)
 - The feature directory contains `tasks.md` and `.gitlab-mapping.yml` (`__SPECKIT_COMMAND_GITLAB_TASKS-TO-ISSUES__`)
 
@@ -87,27 +87,45 @@ glab_list_issues "$GITLAB_SPECKIT_LABEL" all | jq -r '.[] | "\(.iid)\t\(.state)"
 
 For mapped issues missing from that list (for example because the label was removed), fall back to `glab_issue_state <iid>`.
 
-### Step 5: Reconcile tasks
+### Step 5: Plan the task changes
 
-For each mapped task:
+Change nothing yet. For each mapped task, note what it needs:
 
-1. **Done locally + `opened` in GitLab** → `glab_close_issue <iid>`
-2. **Open locally + `closed` in GitLab** → `glab_reopen_issue <iid>`
+1. **Done locally + `opened` in GitLab** → close
+2. **Open locally + `closed` in GitLab** → reopen
 3. **Status matches** → skip
 
 A task that is in the mapping but no longer in `tasks.md` is reported as "orphaned" and left unchanged.
 
-### Step 6: Reconcile stories
+### Step 6: Plan the story changes
 
 Stories have no checkboxes in `spec.md`. A story counts as done when **all** tasks with its `[USx]` marker are done.
 
-For each mapped story:
+For each mapped story, note what it needs (still without changing anything):
 
 1. All its tasks done + story issue `opened` → close it
 2. Not all tasks done + story issue `closed` → reopen it
 3. Story has no tasks → skip
 
-### Step 7: Reconcile the feature issue
+### Step 7: Show the plan, confirm and apply
+
+Show the user where this run writes to, before anything is changed:
+
+```bash
+print_gitlab_target
+```
+
+Show the planned changes as the table from Step 9.
+
+- **`--dry-run`:** show it under the heading "Would change" and stop.
+- **More than the limit:** if `needs_confirmation <count>` exits 0 for the number of issues to close or reopen (more than `safety.confirm_above`, default 5), ask once:
+  > Close `<n>` and reopen `<m>` issues in `<host>/<project>`?
+
+  If most of the mapped tasks would be reopened, add that `tasks.md` may have been regenerated and lost its checkmarks. Continue only if the user confirms.
+
+Then apply them: `glab_close_issue <iid>` or `glab_reopen_issue <iid>` for each.
+
+### Step 8: Reconcile the feature issue
 
 If a feature issue is mapped (`read_feature_mapping "$MAPPING_PATH"`):
 
@@ -118,7 +136,7 @@ If a feature issue is mapped (`read_feature_mapping "$MAPPING_PATH"`):
 
 Never close or reopen the feature issue without the user's confirmation.
 
-### Step 8: Summary
+### Step 9: Summary
 
 ```
 Issues closed/reopened for feature: <feature-name>
@@ -137,4 +155,4 @@ Unchanged: 2   Orphaned: 0
 Closed: 3   Reopened: 1
 ```
 
-With `--dry-run`, show the same table under the heading "Would change" and change nothing.
+With `--dry-run`, this table appears in Step 7 under the heading "Would change", and nothing is changed.

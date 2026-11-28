@@ -3,3 +3,4 @@ tests/
 .github/
 .gitignore
 CHANGELOG.md
+SECURITY.md
