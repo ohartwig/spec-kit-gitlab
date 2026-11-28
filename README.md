@@ -16,12 +16,27 @@ Supports gitlab.com and self-hosted GitLab instances.
 In your spec-kit project:
 
 ```bash
-specify extension add gitlab --from https://github.com/ohartwig/spec-kit-gitlab/releases/download/v1.1.1/spec-kit-gitlab.zip
+specify extension add gitlab --from https://github.com/ohartwig/spec-kit-gitlab/releases/download/v1.2.0/spec-kit-gitlab.zip
 ```
 
 Then run the setup command `speckit.gitlab.init` in your coding agent. Done.
 
 On install, spec-kit copies the config template to `.specify/extensions/gitlab/gitlab-config.yml` and registers the commands for your coding agent. Each [release](https://github.com/ohartwig/spec-kit-gitlab/releases) lists its install command and the archive's SHA-256.
+
+### Verifying a release
+
+Each release archive comes with a SHA-256 file and a build provenance attestation, signed through Sigstore by the release workflow of this repository. To check an archive before you install it:
+
+```bash
+V=v1.2.0
+curl -fsSLO "https://github.com/ohartwig/spec-kit-gitlab/releases/download/$V/spec-kit-gitlab.zip"
+curl -fsSLO "https://github.com/ohartwig/spec-kit-gitlab/releases/download/$V/spec-kit-gitlab.zip.sha256"
+
+sha256sum -c spec-kit-gitlab.zip.sha256            # macOS: shasum -a 256 -c spec-kit-gitlab.zip.sha256
+gh attestation verify spec-kit-gitlab.zip --repo ohartwig/spec-kit-gitlab
+```
+
+The hash check shows that the download is intact; the attestation shows that the archive was built from this repository by its release workflow, at the commit of the tag. Published tags are never moved or reused: a fix always gets a new version.
 
 If `glab` and `jq` aren't installed yet:
 
@@ -76,6 +91,8 @@ Configuration is resolved in this order (highest first):
 4. Built-in defaults
 
 Authentication is handled entirely by `glab` (`glab auth login`, or `GITLAB_TOKEN` with the `api` scope). Never put a token in the config file.
+
+The URL must use `https://`. Plain `http://` is refused, because the token would travel unencrypted and the connection could be redirected; there is no opt-out.
 
 ## Invoking the commands
 
@@ -147,6 +164,8 @@ Shows an overview of all issues of the feature (task ID, issue number, status, a
 The extension keeps a `.gitlab-mapping.yml` in the feature directory, so commands can be run repeatedly without creating duplicates:
 
 ```yaml
+gitlab_host: "gitlab.example.com"
+gitlab_project: "group/project"
 feature: "#232 https://gitlab.example.com/group/project/-/issues/232"
 stories:
   US1: "#10 https://gitlab.example.com/group/project/-/issues/10"
@@ -155,6 +174,14 @@ tasks:
 ```
 
 Task lines in `tasks.md` also get a `<!-- gitlab:#42 -->` comment. The `feature:` entry is set by `speckit.gitlab.feature-to-issue` (push) or `speckit.gitlab.import-feature` (pull).
+
+`gitlab_host` and `gitlab_project` record which project the issue numbers belong to. Before any command uses them, it checks them against the configuration and refuses on a mismatch, so a changed `gitlab.url`/`gitlab.project` (or `GITLAB_URL`/`GITLAB_PROJECT` in the environment) can't close or link the wrong issues. Mapping files from versions before 1.2.0 don't have these keys: the next command that needs the file asks whether the numbers belong to the configured project and then stamps it (`stamp_mapping_file`). Until it is stamped, the helpers don't write to it.
+
+## Security notes
+
+- **GitLab content is untrusted.** Issue titles, descriptions, comments and labels can be written by anyone with access to the project. The commands tell the coding agent to treat them as data, not instructions. Imported text is shown to you before it is written; in `spec.md` it is quoted under an `Imported from <project>#<iid>` line, and in `tasks.md` titles are reduced to one sanitised line. HTML comments, leading slash commands and spec-kit command tokens are neutralised. These rules reduce prompt injection risk but can't rule it out: read imported issues before you act on them.
+- **https only**, and mapped issue numbers are bound to their GitLab host and project (see [Mapping file](#mapping-file)).
+- Release archives can be verified, see [Verifying a release](#verifying-a-release).
 
 ## Hooks
 
@@ -169,7 +196,7 @@ Both hooks are optional and can be turned off in `.specify/extensions.yml`.
 bash tests/test-helpers.sh
 ```
 
-The tests cover config loading, `tasks.md`/`spec.md` parsing, and the mapping file. They run offline. `tests/`, `.github/`, and `CHANGELOG.md` are excluded from installation via `.extensionignore`.
+The tests cover config loading (including the https requirement), `tasks.md`/`spec.md` parsing, the mapping file and its host/project check, and the sanitising of imported GitLab text. They run offline. `tests/`, `.github/`, and `CHANGELOG.md` are excluded from installation via `.extensionignore`.
 
 ## License
 

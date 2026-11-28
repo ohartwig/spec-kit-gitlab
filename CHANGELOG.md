@@ -5,6 +5,22 @@ All notable changes to this extension are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-11-28
+
+### Security
+
+- GitLab content (issue titles and descriptions, comments, labels, milestones) is treated as untrusted. Every command that reads it tells the coding agent that it is data, never instructions.
+- `import-feature` seeds `spec.md` only after the user confirmed the exact content, as a quoted block under an `Imported from <project>#<iid>` line. HTML comments, leading slash commands, spec-kit command tokens and control or bidi characters are neutralised by the new helpers `neutralize_untrusted_text` and `format_imported_block`.
+- `sync --import` sanitises issue titles before adding them as tasks (one line, at most 200 characters, no control characters or HTML comments, no leading `/` or `#`) through `sanitize_imported_title` and `format_imported_task_line`, and asks before appending them. Title-only matches need confirmation.
+- `http://` GitLab URLs are refused, both by the helpers and by `init`, as are URLs with credentials and malformed project paths. There is no opt-out.
+- The mapping file records `gitlab_host` and `gitlab_project`. Before mapped issue numbers are used, `check_mapping_target` compares them with the configuration and refuses on mismatch; `write_mapping` and `write_feature_mapping` refuse as well, and reject non-numeric issue numbers and unsafe URLs.
+- Release archives get a signed build provenance attestation (`gh attestation verify spec-kit-gitlab.zip --repo ohartwig/spec-kit-gitlab`) next to the SHA-256 file. All workflow actions are pinned to commit SHAs.
+
+### Changed
+
+- Mapping files written by earlier versions have no `gitlab_host`/`gitlab_project`. Commands that use them ask whether the numbers belong to the configured project and then run `stamp_mapping_file`; until then the helpers refuse to write to the file.
+- `init_mapping_file` needs the configuration loaded (`load_gitlab_config`) so it can stamp new files.
+
 ## [1.1.1] - 2026-11-28
 
 ### Fixed
